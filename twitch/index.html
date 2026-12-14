@@ -1,0 +1,1363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Generic title on purpose: nothing about the VOD shows in the tab or window list. -->
+<title>Player</title>
+<style>
+  :root { --bg: #0e0e10; --fg: #e8e8ea; --muted: #8b8b93; --accent: #9146ff; --panel: #1c1c21; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+               font: 15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+
+  #setup { max-width: 960px; margin: 0 auto; padding: 8vh 16px 32px; width: 100%; overflow-y: auto; }
+  #setup header { margin-bottom: 28px; }
+  #setup h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  #setup header p { margin: 0; color: var(--muted); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid #2a2a31; border-radius: 12px; padding: 20px;
+          display: flex; flex-direction: column; }
+  .card h2 { font-size: 17px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  .card .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 8px; }
+  .card .tag { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+               padding: 2px 7px; border-radius: 999px; background: rgba(145,70,255,.18); color: #c3a6ff; }
+  #setup label { display: block; color: var(--muted); font-size: 13px; margin: 12px 0 4px; }
+  #setup input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #333;
+                 background: var(--bg); color: var(--fg); font: inherit; }
+  #setup input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  #setup .card button { margin-top: 16px; padding: 10px 18px; border: 0; border-radius: 8px;
+                        background: var(--accent); color: #fff; font: inherit; font-weight: 600;
+                        cursor: pointer; align-self: flex-start; }
+  #setup .card button:hover { filter: brightness(1.1); }
+  .error { color: #ff6b6b; margin-top: 10px; min-height: 1.4em; font-size: 14px; }
+  .card .spacer { flex: 1; }
+  details.hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  details.hint summary { cursor: pointer; }
+  details.hint div { margin-top: 8px; line-height: 1.9; }
+
+  /* ---- YouTube live + Twitch chat (saved setups) ---- */
+  .setupList { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .setupList li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #2a2a31;
+                  border-radius: 8px; background: var(--bg); }
+  .setupList .num { font-size: 12px; font-weight: 700; color: var(--muted); width: 16px; text-align: center; }
+  .setupList .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .setupList button { margin: 0 !important; padding: 4px 10px !important; font-size: 13px; }
+  .setupList button.ghost { background: transparent !important; color: var(--muted) !important; }
+
+  #live { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  #liveBar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--panel);
+             flex-wrap: wrap; }
+  #liveBar > button { padding: 5px 10px; border: 1px solid #333; border-radius: 6px; background: var(--bg);
+                      color: var(--fg); font: inherit; font-size: 14px; cursor: pointer; }
+  #liveBar > button:hover { border-color: var(--accent); }
+  #liveBar .grow { flex: 1; }
+  #liveTabs { display: flex; gap: 6px; overflow-x: auto; min-width: 0; flex: 0 1 auto; scrollbar-width: thin; }
+  .tab { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; flex: none;
+         border: 1px solid #333; border-radius: 8px; background: var(--bg); color: var(--fg);
+         font: inherit; font-size: 13px; cursor: pointer; }
+  .tab:hover { border-color: #555; }
+  .tab.active { border-color: var(--accent); background: rgba(145,70,255,.16); }
+  .tab .thumb { position: relative; width: 64px; height: 36px; border-radius: 5px; overflow: hidden; background: #000; }
+  .tab .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tab .thumb b { position: absolute; left: 3px; top: 2px; font-size: 11px; line-height: 1; padding: 2px 4px;
+                  border-radius: 4px; background: rgba(0,0,0,.75); color: #fff; }
+  .tab .label { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab .snd { font-size: 12px; opacity: .8; }
+  /* Remove ✕: shown on hover (always shown on touch screens, which can't hover). */
+  .tab .x { visibility: hidden; margin-left: 2px; width: 20px; height: 20px; border-radius: 50%;
+            display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
+            color: var(--muted); }
+  .tab:hover .x { visibility: visible; }
+  .tab .x:hover { background: rgba(255,107,107,.2); color: #ff6b6b; }
+  @media (hover: none) { .tab .x { visibility: visible; } }
+  #liveMain { flex: 1; min-height: 0; display: flex; }
+  #liveVideo { flex: 1; min-width: 0; background: #000; position: relative; }
+  #liveChat { width: 340px; flex: none; position: relative; border-left: 1px solid #2a2a31; background: #18181b; }
+  /* Drag handle between video and chat. While dragging, iframes ignore the pointer so
+     moving over them doesn't stop the drag. */
+  #chatResizer { width: 7px; flex: none; cursor: col-resize; background: #111114; position: relative;
+                 touch-action: none; }
+  #chatResizer::after { content: ""; position: absolute; left: 2px; top: 50%; width: 3px; height: 36px;
+                        margin-top: -18px; border-radius: 2px; background: #3a3a42; }
+  #chatResizer:hover, #live.dragging #chatResizer { background: rgba(145,70,255,.35); }
+  #live.dragging { cursor: col-resize; user-select: none; }
+  #live.dragging iframe { pointer-events: none; }
+  .slot, .slot iframe, #liveChat iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* Inactive setups stay loaded (instant swap) but invisible and unclickable. */
+  .slot.off, #liveChat iframe.off { visibility: hidden; pointer-events: none; }
+  #liveNote { position: absolute; z-index: 3; top: 12px; left: 50%; transform: translateX(-50%);
+              background: rgba(145,70,255,.94); color: #fff; padding: 7px 14px; border-radius: 6px;
+              font-weight: 600; font-size: 14px; pointer-events: none; text-align: center;
+              width: max-content; max-width: calc(100% - 24px); }
+  #liveNote.hidden, #liveToast:not(.show) { display: none; }
+  #liveToast { position: absolute; z-index: 3; bottom: 16px; left: 50%; transform: translateX(-50%);
+               background: rgba(0,0,0,.8); padding: 6px 14px; border-radius: 6px; font-weight: 600;
+               pointer-events: none; }
+  @media (max-width: 700px) and (orientation: portrait) {
+    #liveMain { flex-direction: column; }
+    #liveVideo { flex: none; aspect-ratio: 16 / 9; }
+    #liveChat { width: auto !important; flex: 1; border-left: 0; border-top: 1px solid #2a2a31; }
+    #chatResizer { display: none !important; }
+    #liveTabs { order: 10; flex-basis: 100%; }
+  }
+  dialog { background: var(--panel); color: var(--fg); border: 1px solid #333; border-radius: 12px;
+           padding: 20px; width: min(440px, calc(100vw - 32px)); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 6px; font-size: 17px; }
+  dialog label { display: block; color: var(--muted); font-size: 13px; margin: 12px 0 4px; }
+  dialog input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid #333;
+                 background: var(--bg); color: var(--fg); font: inherit; }
+  dialog .row { display: flex; gap: 8px; margin-top: 16px; }
+  dialog .row .grow { flex: 1; }
+  dialog button { padding: 8px 14px; border-radius: 8px; border: 1px solid #333; background: var(--bg);
+                  color: var(--fg); font: inherit; cursor: pointer; }
+  dialog button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  dialog button.danger { color: #ff6b6b; }
+  #stage { position: relative; flex: 1; display: none; background: #000; }
+  #player, #player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* Transparent shield over the iframe: stops hover from revealing Twitch's own UI
+     (title, seek bar) and keeps keyboard focus on this page, not inside Twitch. */
+  #shield { position: absolute; inset: 0; z-index: 2; cursor: pointer; }
+  /* Opaque cover over the video before it starts (hides thumbnails/titles) and, for
+     YouTube, while paused or ended (hides "More videos" and end screens). Click-through,
+     so a tap still reaches the player underneath to start it. */
+  #cover { position: absolute; inset: 0; z-index: 1; background: #000; pointer-events: none;
+           display: flex; align-items: center; justify-content: center; color: var(--muted);
+           font-weight: 600; }
+  #cover.hidden { display: none; }
+  #shield.off { display: none; }
+  #shield:focus { outline: none; }
+  #soundNote { position: absolute; z-index: 3; bottom: 16px; left: 50%; transform: translateX(-50%);
+               background: rgba(145,70,255,.92); color: #fff; padding: 8px 16px; border-radius: 6px;
+               font: inherit; font-weight: 600; white-space: nowrap; border: 0; cursor: pointer;
+               box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+  #soundNote.hidden { display: none; }
+  /* After the button route failed: the note only gives directions, taps go through it. */
+  #soundNote.passive { pointer-events: none; }
+  #toast { position: absolute; z-index: 3; top: 16px; left: 50%; transform: translateX(-50%);
+           background: rgba(0,0,0,.75); padding: 6px 14px; border-radius: 6px; font-weight: 600;
+           opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+
+  #bar { display: none; gap: 6px; flex-wrap: wrap; justify-content: center; padding: 8px 16px;
+         background: var(--panel); }
+  #bar button { padding: 6px 10px; border: 1px solid #333; border-radius: 6px; background: var(--bg);
+                color: var(--fg); font: inherit; cursor: pointer; }
+  #bar button:hover { border-color: var(--accent); }
+  #bar .group { display: flex; gap: 6px; align-items: center; padding-left: 10px; margin-left: 4px;
+                border-left: 1px solid #333; }
+  #bar input { padding: 6px 8px; border: 1px solid #333; border-radius: 6px; background: var(--bg);
+               color: var(--fg); font: inherit; }
+  #nMin { width: 64px; }
+  #volume { width: 110px; accent-color: var(--accent); }
+  #quality { padding: 6px 8px; border: 1px solid #333; border-radius: 6px; background: var(--bg);
+             color: var(--fg); font: inherit; }
+  #clockInput { width: 270px; max-width: 60vw; }
+  #more.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <header>
+    <h1>Watch</h1>
+    <p>Pick how you want to watch.</p>
+  </header>
+  <div class="cards">
+    <section class="card">
+      <h2>Spoiler-free VOD <span class="tag">Twitch · YouTube</span></h2>
+      <p class="sub">No seek bar, duration or time remaining — ever.</p>
+      <label for="vodInput">Twitch VOD or YouTube link</label>
+      <input id="vodInput" placeholder="twitch.tv/videos/1234567890?t=2h14m05s" autocomplete="off">
+      <label for="startInput">Start at (optional; overrides the link's time)</label>
+      <input id="startInput" placeholder="2h14m05s  or  2:14:05" autocomplete="off">
+      <button id="loadBtn">Watch</button>
+      <div id="error" class="error"></div>
+      <div class="spacer"></div>
+      <details class="hint">
+        <summary>Keyboard controls</summary>
+        <div>
+          <kbd>←</kbd>/<kbd>→</kbd> 10s · <kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> 30s ·
+          <kbd>&lt;</kbd>/<kbd>&gt;</kbd> or <kbd>[</kbd>/<kbd>]</kbd> 5 min · <kbd>↑</kbd>/<kbd>↓</kbd> volume ·
+          <kbd>Space</kbd> play/pause · <kbd>M</kbd> mute · <kbd>F</kbd> fullscreen · <kbd>R</kbd> back to start point ·
+          <kbd>C</kbd> subtitles (YouTube) · <kbd>I</kbd> let clicks reach the player (e.g. a content warning) — careful, this can show Twitch/YouTube's own UI
+        </div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>Live streams + Twitch chat <span class="tag">Live</span></h2>
+      <p class="sub">Save several stream + chat setups and swap between them (keys <kbd>1</kbd>–<kbd>0</kbd>).
+        Only the one you're on has sound.</p>
+      <label for="liveYtInput">Stream: YouTube link or Twitch channel</label>
+      <input id="liveYtInput" placeholder="youtube.com/live/…  ·  twitch.tv/channel  ·  channel" autocomplete="off">
+      <label for="liveChatInput">Twitch chat (optional; a Twitch stream uses its own chat)</label>
+      <input id="liveChatInput" placeholder="twitch.tv/channel  or  channel" autocomplete="off">
+      <label for="liveNameInput">Name (optional)</label>
+      <input id="liveNameInput" placeholder="e.g. Main stage" autocomplete="off">
+      <button id="liveBtn">Add &amp; open</button>
+      <div id="liveError" class="error"></div>
+      <ul id="homeSetups" class="setupList"></ul>
+      <div class="spacer"></div>
+      <details class="hint">
+        <summary>Notes</summary>
+        <div>
+          All saved setups keep playing (muted) in the background so swapping is instant — that uses
+          bandwidth for each one. Setups are saved in this browser only.
+          Hotkeys work while the page has focus; after clicking inside a video, click the top bar first.
+          Chat can run a few seconds ahead of the YouTube video. To type in chat you may need to log in
+          to Twitch inside the chat box once.
+        </div>
+      </details>
+    </section>
+  </div>
+</div>
+
+<div id="live">
+  <div id="liveBar">
+    <button id="liveHome" title="Home">← Home</button>
+    <div id="liveTabs"></div>
+    <button id="liveAdd" title="Add a setup">＋ Add</button>
+    <span class="grow"></span>
+    <button id="liveEdit" title="Edit or remove the current setup">Edit</button>
+    <button id="liveChatToggle">Hide chat</button>
+    <button id="livePopout" title="Open the chat in its own window">Pop out chat ↗</button>
+  </div>
+  <div id="liveMain">
+    <div id="liveVideo">
+      <div id="liveNote" class="hidden"></div>
+      <div id="liveToast"></div>
+    </div>
+    <div id="chatResizer" title="Drag to resize chat · double-click to reset"></div>
+    <div id="liveChat"></div>
+  </div>
+  <dialog id="setupDialog">
+    <form method="dialog" id="setupForm">
+      <h3 id="dlgTitle">Add setup</h3>
+      <label for="dlgYt">Stream: YouTube link or Twitch channel</label>
+      <input id="dlgYt" autocomplete="off" placeholder="youtube.com/live/…  or  twitch channel">
+      <label for="dlgChat">Twitch chat (optional; a Twitch stream uses its own chat)</label>
+      <input id="dlgChat" autocomplete="off" placeholder="channel">
+      <label for="dlgName">Name (optional)</label>
+      <input id="dlgName" autocomplete="off">
+      <div id="dlgError" class="error"></div>
+      <div class="row">
+        <button type="button" id="dlgDelete" class="danger">Remove</button>
+        <span class="grow"></span>
+        <button type="button" id="dlgCancel">Cancel</button>
+        <button type="submit" id="dlgSave" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+
+<div id="stage">
+  <div id="player"></div>
+  <div id="cover" class="hidden"></div>
+  <div id="shield" tabindex="-1" title="Click: play/pause"></div>
+  <button id="soundNote" class="hidden" type="button">🔊 Tap for sound</button>
+  <div id="toast"></div>
+</div>
+
+<div id="bar">
+  <button data-seek="-300">−5m</button>
+  <button data-seek="-30">−30s</button>
+  <button data-seek="-10">−10s</button>
+  <button id="playBtn">Play/Pause</button>
+  <button data-seek="10">+10s</button>
+  <button data-seek="30">+30s</button>
+  <button data-seek="300">+5m</button>
+  <button id="muteBtn">Mute</button>
+  <input id="volume" type="range" min="0" max="100" step="1" value="50" title="Volume (↑/↓)">
+  <select id="quality" title="Quality"><option value="">Quality…</option></select>
+  <button id="ccBtn" title="Subtitles on/off (C)" style="display:none">Subs: off</button>
+  <button id="fsBtn">Fullscreen</button>
+  <button id="linkBtn" title="Copy a link that opens this video at the current moment">Copy link to here</button>
+  <button id="twitchBtn" title="Opens this moment on the original site in a new tab. That page shows the seek bar — not spoiler-free.">Open on Twitch ↗</button>
+  <span class="group">
+    <input id="nMin" type="number" min="0" step="any" value="10" title="Minutes to jump">
+    <button id="backN">− n min</button>
+    <button id="fwdN">+ n min</button>
+  </span>
+  <button id="moreBtn" aria-expanded="false" aria-controls="more">More ▾</button>
+  <span id="more" class="group hidden">
+    <button id="newBtn">New VOD</button>
+    <input id="clockInput" placeholder="Friday, November 20, 2026 at 02:57:50 AM PST" autocomplete="off"
+           title="A real-world date/time, e.g. a match start from the long-match alert">
+    <button id="clockGo" title="Jump to this real-world time (needs the VOD synced once)">Go to time</button>
+    <button id="clockSync" title="Tell the player that what's on screen now happened at this time">This moment is…</button>
+  </span>
+</div>
+
+<script src="https://player.twitch.tv/js/embed/v1.js"></script>
+<script>
+"use strict";
+
+// ---------- parsing ----------
+
+// Accepts "https://www.twitch.tv/videos/123?t=1h2m3s", "twitch.tv/videos/123", "v123" or "123".
+function parseVod(text) {
+  const s = (text || "").trim();
+  if (!s) return null;
+  let m = s.match(/videos\/(\d+)/);
+  if (m) {
+    const t = s.match(/[?&]t=([0-9hms]+)/);
+    return { id: m[1], start: t ? parseTime(t[1]) : null };
+  }
+  m = s.match(/^v?(\d+)$/);
+  return m ? { id: m[1], start: null } : null;
+}
+
+// YouTube: watch?v=, youtu.be/, /live/, /shorts/, /embed/ links (with t= or start=), or a bare
+// 11-character video ID. Returns { id, start } or null.
+function parseYouTube(text) {
+  const s = (text || "").trim();
+  if (!s) return null;
+  let id = null;
+  let m = s.match(/(?:youtube\.com|youtube-nocookie\.com|youtu\.be)\/(?:watch\?(?:.*&)?v=|live\/|shorts\/|embed\/)?([A-Za-z0-9_-]{11})/i);
+  if (m) id = m[1];
+  else if (/^[A-Za-z0-9_-]{11}$/.test(s) && !/^\d+$/.test(s)) id = s;
+  if (!id) return null;
+  const t = s.match(/[?&#](?:t|start)=([0-9hms:]+)/);
+  return { id, start: t ? parseTime(t[1]) : null };   // "90", "90s", "1m30s", "1:30"
+}
+
+// Accepts "1h2m3s", "2m", "1:02:03", "62:03" or plain seconds. Returns seconds or null.
+function parseTime(text) {
+  const s = (text || "").trim().toLowerCase();
+  if (!s) return null;
+  if (/^\d+$/.test(s)) return Number(s);
+  if (/^\d+(:\d{1,2}){1,2}$/.test(s)) {
+    return s.split(":").map(Number).reduce((acc, n) => acc * 60 + n, 0);
+  }
+  const m = s.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+  if (m && (m[1] || m[2] || m[3])) {
+    return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+  }
+  return null;
+}
+
+// Real-world date/time -> epoch seconds, or null. Accepts the long-match alert's format
+// ("Friday, November 20, 2026 at 02:57:50 AM PST") and "2026-11-20 02:57:50 [AM] [TZ]".
+// With no timezone, the browser's local time zone is used.
+const TZ_OFFSETS = {
+  UTC: 0, GMT: 0, Z: 0, PST: -8, PDT: -7, MST: -7, MDT: -6, CST: -6, CDT: -5, EST: -5, EDT: -4,
+  WET: 0, WEST: 1, CET: 1, CEST: 2, EET: 2, EEST: 3, MSK: 3, SGT: 8, JST: 9, KST: 9, AEST: 10, AEDT: 11,
+};
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+function parseClock(text) {
+  let s = (text || "").trim().replace(/^[a-z]+day,?\s*/i, "").replace(/\s+at\s+/i, " ").replace(/,/g, " ");
+  let y, mo, d;
+  let m = s.match(/^([a-z]+)\.?\s+(\d{1,2})\s+(\d{4})\s+(.*)$/i);            // November 20 2026 ...
+  if (m && MONTHS.includes(m[1].slice(0, 3).toLowerCase())) {
+    [y, mo, d, s] = [Number(m[3]), MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), Number(m[2]), m[4]];
+  } else if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T\s]+(.*)$/))) {      // 2026-11-20 ...
+    [y, mo, d, s] = [Number(m[1]), Number(m[2]) - 1, Number(m[3]), m[4]];
+  } else {
+    return null;
+  }
+
+  m = s.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?\s*([a-z]+)?$/i);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const mi = Number(m[2]), sec = Number(m[3] || 0);
+  if (m[4]) h = (h % 12) + (m[4].toLowerCase() === "pm" ? 12 : 0);
+
+  if (m[5]) {
+    const off = TZ_OFFSETS[m[5].toUpperCase()];
+    if (off === undefined) return null;
+    return Date.UTC(y, mo, d, h - off, mi, sec) / 1000;
+  }
+  return new Date(y, mo, d, h, mi, sec).getTime() / 1000;
+}
+
+function toTwitchTime(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  return `${Math.floor(sec / 3600)}h${Math.floor(sec % 3600 / 60)}m${sec % 60}s`;
+}
+
+// ---------- player ----------
+
+const $ = (id) => document.getElementById(id);
+let player = null;     // Twitch.Player, or youTubeAdapter() around a YT.Player: same methods
+let source = "twitch"; // "twitch" | "youtube"
+let vodId = null;
+let storeKey = null;   // localStorage key part: Twitch VOD id, or "yt:<id>"
+let startPoint = 0;
+let vodStart = null;   // epoch seconds when the VOD's broadcast began, once synced
+let saveTimer = null;
+
+function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function storageSet(key, val) { try { localStorage.setItem(key, val); } catch { /* ignore */ } }
+
+function toast(text) {
+  const el = $("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove("show"), 700);
+}
+
+function updateHash() {
+  // Keep the link in the URL hash so the page can be bookmarked or reloaded.
+  const s = vodStart != null ? `&s=${Math.round(vodStart)}` : "";
+  const key = source === "youtube" ? "yt" : "v";
+  history.replaceState(null, "", `#${key}=${vodId}&t=${Math.floor(startPoint)}${s}`);
+}
+
+function load(src, vod, start, knownVodStart) {
+  source = src;
+  vodId = vod;
+  storeKey = src === "youtube" ? "yt:" + vod : vod;
+  // No explicit start: resume where you left off on this VOD, if anywhere.
+  const saved = Number(storageGet("pos:" + storeKey));
+  startPoint = start != null ? start : (saved > 0 ? saved : 0);
+
+  // A reload resumes where you were; opening a link still starts at the link's point
+  // (one stream VOD holds many games). startPoint stays the link's, so R still returns there.
+  let resumeAt = startPoint;
+  const nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+  if (nav && nav.type === "reload" && saved > 0) resumeAt = saved;
+
+  const storedStart = Number(storageGet("start:" + storeKey));
+  vodStart = knownVodStart != null ? knownVodStart : (storedStart > 0 ? storedStart : null);
+  updateHash();
+
+  $("setup").style.display = "none";
+  $("stage").style.display = "block";
+  $("bar").style.display = "flex";
+  $("player").innerHTML = "";
+  $("twitchBtn").textContent = src === "youtube" ? "Open on YouTube ↗" : "Open on Twitch ↗";
+  $("quality").style.display = src === "youtube" ? "none" : "";   // YouTube ignores quality requests
+  $("ccBtn").style.display = src === "youtube" ? "" : "none";
+  waitForFirstTap();
+
+  if (src === "youtube") createYouTubePlayer(vod, resumeAt);
+  else createTwitchPlayer(vod, resumeAt);
+
+  clearInterval(saveTimer);
+  saveTimer = setInterval(() => {
+    const t = player && player.getCurrentTime();
+    if (t > 0) storageSet("pos:" + storeKey, String(Math.floor(t)));
+  }, 5000);
+}
+
+function createTwitchPlayer(vod, resumeAt) {
+  player = new Twitch.Player("player", {
+    video: "v" + vod,
+    time: toTwitchTime(resumeAt),
+    parent: [location.hostname],
+    controls: false,      // hides Twitch's seek bar, clock and duration
+    // Start paused: the first tap on the video then starts it *inside Twitch's frame*,
+    // which every browser (iOS, Android, Firefox) accepts as permission for sound.
+    autoplay: false,
+    muted: false,
+    width: "100%",
+    height: "100%",
+  });
+
+  // Qualities are only known once video is actually playing.
+  player.addEventListener(Twitch.Player.PLAYING, () => {
+    $("cover").classList.add("hidden");
+    fillQualities(); syncVolumeSlider(); checkAutoplaySound();
+  });
+  // Fired when the browser refuses to autoplay at all: a click inside the player starts it.
+  player.addEventListener(Twitch.Player.PLAYBACK_BLOCKED, needSoundClick);
+}
+
+// ---------- YouTube ----------
+// Loaded only when a YouTube link is opened. Wrapped so the rest of the page can call the
+// same methods it uses on Twitch.Player (seek, play, getMuted, setVolume 0..1, ...).
+
+let ytApi = null;
+function loadYouTubeApi() {
+  if (!ytApi) {
+    ytApi = new Promise((resolve) => {
+      window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    });
+  }
+  return ytApi;
+}
+
+function youTubeAdapter(yt) {
+  const playing = () => [YT.PlayerState.PLAYING, YT.PlayerState.BUFFERING].includes(yt.getPlayerState());
+  return {
+    seek: (t) => yt.seekTo(Math.max(0, t), true),
+    getCurrentTime: () => yt.getCurrentTime() || 0,
+    play: () => yt.playVideo(),
+    pause: () => yt.pauseVideo(),
+    isPaused: () => !playing(),
+    getMuted: () => yt.isMuted(),
+    setMuted: (m) => (m ? yt.mute() : yt.unMute()),
+    getVolume: () => yt.getVolume() / 100,
+    setVolume: (v) => yt.setVolume(Math.round(v * 100)),
+    getQualities: () => [],
+    getQuality: () => "",
+    setQuality: () => {},
+    // Captions are a loadable module in YouTube's player; unloading it is the reliable
+    // way to turn them off (cc_load_policy alone loses to the viewer's YouTube setting).
+    setCaptions: (on) => {
+      try {
+        if (on) yt.loadModule("captions");
+        else { yt.unloadModule("captions"); yt.unloadModule("cc"); }
+      } catch { /* module not ready yet */ }
+    },
+  };
+}
+
+// Subtitles default to off; the choice is remembered.
+let captionsOn = storageGet("yt:captions") === "on";
+
+function applyCaptions() {
+  if (player && player.setCaptions) player.setCaptions(captionsOn);
+  $("ccBtn").textContent = captionsOn ? "Subs: on" : "Subs: off";
+}
+
+function toggleCaptions() {
+  if (source !== "youtube" || !player) return;
+  captionsOn = !captionsOn;
+  storageSet("yt:captions", captionsOn ? "on" : "off");
+  applyCaptions();
+  toast(captionsOn ? "Subtitles on" : "Subtitles off");
+}
+
+async function createYouTubePlayer(id, resumeAt) {
+  await loadYouTubeApi();
+  const holder = document.createElement("div");
+  $("player").appendChild(holder);
+  new YT.Player(holder, {
+    videoId: id,
+    width: "100%",
+    height: "100%",
+    playerVars: {
+      autoplay: 0,          // first tap starts it inside YouTube's frame: sound allowed
+      controls: 0,          // no seek bar, time or duration
+      disablekb: 1,         // our keys, not YouTube's (its number keys jump to % of length)
+      fs: 0,
+      cc_load_policy: 0,    // no forced captions (applyCaptions() handles the rest)
+      rel: 0,               // related videos only from the same channel
+      iv_load_policy: 3,    // no cards/annotations
+      playsinline: 1,       // iOS: play in the page, not its own fullscreen player
+      start: Math.floor(resumeAt),
+    },
+    events: {
+      onReady: (e) => { player = youTubeAdapter(e.target); applyCaptions(); },
+      onStateChange: (e) => {
+        const S = YT.PlayerState;
+        if (e.data === S.PLAYING) {
+          $("cover").classList.add("hidden");
+          applyCaptions();   // YouTube may load captions when playback starts; re-apply the choice
+          syncVolumeSlider(); checkAutoplaySound();
+        } else if (e.data === S.PAUSED && soundChecked) {
+          showCover("Paused");          // hides YouTube's "More videos" / title overlay
+        } else if (e.data === S.ENDED) {
+          showCover("End of video");    // hides the end screen and suggestions
+        }
+      },
+    },
+  });
+}
+
+function showCover(text) {
+  const c = $("cover");
+  c.textContent = text;
+  c.classList.remove("hidden");
+}
+
+function seekBy(delta) {
+  if (!player) return;
+  // Deliberately not clamped to the VOD's duration: stopping short would hint the end is near.
+  player.seek(Math.max(0, player.getCurrentTime() + delta));
+  const abs = Math.abs(delta);
+  toast((delta < 0 ? "−" : "+") + (abs >= 60 ? abs / 60 + " min" : abs + "s"));
+}
+
+function jumpMinutes(sign) {
+  const n = Number($("nMin").value);
+  if (!(n > 0)) { toast("Enter a number of minutes"); return; }
+  seekBy(sign * n * 60);
+}
+
+// "What's on screen right now happened at <time>" -> work out when the VOD began.
+function syncClock() {
+  if (!player) return;
+  const t = parseClock($("clockInput").value);
+  if (t == null) { toast("Couldn't read that date/time"); return; }
+  vodStart = t - player.getCurrentTime();
+  storageSet("start:" + storeKey, String(Math.round(vodStart)));
+  updateHash();
+  toast("Synced — Go to time now works for this VOD");
+}
+
+function goToClock() {
+  if (!player) return;
+  const t = parseClock($("clockInput").value);
+  if (t == null) { toast("Couldn't read that date/time"); return; }
+  if (vodStart == null) {
+    toast("Sync first: find any moment with a known time, type it, press “This moment is…”");
+    return;
+  }
+  const offset = t - vodStart;
+  if (offset < 0) { toast("That's before this VOD started"); return; }
+  player.seek(offset);
+  toast("Jumped to " + $("clockInput").value.trim());
+}
+
+function togglePlay() {
+  if (!player) return;
+  if (player.isPaused()) { player.play(); toast("Play"); } else { player.pause(); toast("Pause"); }
+}
+
+// Sound needs a user tap/click. The page tries two routes and then *checks* that sound
+// really came on, rather than assuming it did:
+//  1. The "Tap for sound" button (on this page). Twitch's iframe has allow="autoplay", so
+//     on Chrome/Android/desktop a tap here lets the iframe unmute.
+//  2. A tap on the video itself (the shield is lifted while sound is off). Needed on iOS,
+//     where only a gesture inside the iframe counts.
+// Status is polled instead of relying on window "blur", which mobile browsers don't fire
+// when you tap an iframe. If an unmute attempt makes the browser pause the video
+// (Safari/Firefox do that), it goes back to muted playback so the video never just stops.
+let soundUnlocked = false;
+let soundChecked = false;
+let soundPoll = null;
+
+function hasSound() {
+  return player && !player.getMuted() && player.getVolume() > 0 && !player.isPaused();
+}
+
+function soundOn() {
+  if (soundUnlocked) return;
+  soundUnlocked = true;
+  clearInterval(soundPoll);
+  $("soundNote").classList.add("hidden");
+  $("shield").classList.remove("off");
+  syncVolumeSlider();
+  refocus();
+}
+
+// Before the first play: the shield is lifted so the tap reaches Twitch and starts it.
+// The first PLAYING event then runs checkAutoplaySound(), which restores the shield.
+function waitForFirstTap() {
+  soundUnlocked = false;
+  soundChecked = false;
+  clearInterval(soundPoll);
+  $("shield").classList.add("off");
+  showCover("");   // hide thumbnail/title until it plays; taps pass through to the player
+  const note = $("soundNote");
+  note.textContent = "▶ Tap the middle of the video to start";
+  note.classList.add("passive");
+  note.classList.remove("hidden");
+}
+
+function needSoundClick() {
+  if (soundUnlocked) return;
+  $("shield").classList.add("off");   // let a tap on the video reach Twitch
+  const note = $("soundNote");
+  note.textContent = "🔊 Tap for sound";
+  note.classList.remove("passive");
+  note.classList.remove("hidden");
+  clearInterval(soundPoll);
+  let triedAfterTap = false;
+  soundPoll = setInterval(() => {
+    if (hasSound()) { soundOn(); return; }
+    // Focus moved into Twitch's frame (a tap on the video) without a blur event: try once.
+    const inFrame = document.activeElement && document.activeElement.tagName === "IFRAME";
+    if (inFrame && !triedAfterTap) { triedAfterTap = true; tryUnmute(true); }
+    if (!inFrame) triedAfterTap = false;
+  }, 700);
+}
+
+function checkAutoplaySound() {
+  if (soundChecked || !player) return;
+  soundChecked = true;
+  // Give Twitch a moment to settle its muted state after the browser's autoplay decision.
+  setTimeout(() => { if (hasSound()) soundOn(); else needSoundClick(); }, 800);
+}
+
+// Ask Twitch to unmute, then verify. Twitch reports its state asynchronously, so check
+// twice before concluding. If the browser refused: undo a pause it caused, and switch the
+// note to "tap the video" and make it click-through, since this browser needs the tap
+// inside Twitch's frame (Firefox, iOS).
+function tryUnmute(fromTapOnVideo) {
+  if (!player || soundUnlocked) return;
+  if (player.getVolume() === 0) player.setVolume(0.5);
+  player.setMuted(false);
+  if (player.isPaused()) player.play();
+  let checks = 0;
+  const verify = () => {
+    if (soundUnlocked) return;
+    if (hasSound()) { soundOn(); toast("Sound on"); return; }
+    if (++checks < 2) { setTimeout(verify, 800); return; }
+    if (player.isPaused()) { player.setMuted(true); player.play(); }
+    if (!fromTapOnVideo) {
+      const note = $("soundNote");
+      note.textContent = "🔊 Now tap the video once";
+      note.classList.add("passive");
+    }
+  };
+  setTimeout(verify, 700);
+}
+
+$("soundNote").addEventListener("click", (e) => { e.stopPropagation(); tryUnmute(false); });
+
+window.addEventListener("blur", () => {
+  // Desktop: the window loses focus to the iframe exactly when the user clicks inside it.
+  // That click is a gesture inside Twitch's frame, so unmuting is allowed right after it.
+  setTimeout(() => {
+    if (document.activeElement && document.activeElement.tagName === "IFRAME") tryUnmute(true);
+  }, 300);
+});
+
+// ---------- volume + quality ----------
+
+function syncVolumeSlider() {
+  if (!player) return;
+  $("volume").value = player.getMuted() ? 0 : Math.round(player.getVolume() * 100);
+}
+
+function setVolumePercent(pct) {
+  if (!player) return;
+  if (!soundUnlocked) { tryUnmute(false); syncVolumeSlider(); return; }
+  pct = Math.max(0, Math.min(100, Math.round(pct)));
+  player.setVolume(pct / 100);
+  player.setMuted(pct === 0);
+  $("volume").value = pct;
+  toast(`Volume ${pct}%`);
+}
+
+function fillQualities() {
+  const qualities = (player && player.getQualities()) || [];
+  if (!qualities.length) return;
+  const select = $("quality");
+  const current = player.getQuality();
+  select.innerHTML = "";
+  const options = qualities.some((q) => q.group === "auto")
+    ? qualities
+    : [{ name: "Auto", group: "auto" }, ...qualities];
+  for (const q of options) {
+    const opt = document.createElement("option");
+    opt.value = q.group;
+    opt.textContent = q.name;
+    opt.selected = q.group === current;
+    select.appendChild(opt);
+  }
+}
+
+// Return keyboard focus to the player area so arrow keys seek again after using a control.
+function refocus() { $("shield").focus(); }
+
+function toggleMute() {
+  if (!player) return;
+  if (!soundUnlocked) { tryUnmute(false); return; }
+  // Unmuted-but-volume-0 counts as muted too.
+  const silent = player.getMuted() || player.getVolume() === 0;
+  if (silent) {
+    player.setMuted(false);
+    if (player.getVolume() === 0) player.setVolume(0.5);
+  } else {
+    player.setMuted(true);
+  }
+  toast(silent ? "Unmuted" : "Muted");
+  syncVolumeSlider();
+}
+
+function toggleFullscreen() {
+  // Fullscreen our container (not the iframe) so the shield stays on top.
+  if (document.fullscreenElement) document.exitFullscreen();
+  else $("stage").requestFullscreen().catch(() => {});
+}
+
+function toggleShield() {
+  const off = $("shield").classList.toggle("off");
+  toast(off ? "Clicks go to the player (press I to re-lock)" : "Locked");
+}
+
+// ---------- YouTube live + Twitch chat: saved setups ----------
+// Every setup stays loaded and playing (muted) so swapping is instant; the active one is
+// unmuted. Setups live in localStorage: a per-browser convenience, nothing server-side.
+
+// "twitch.tv/name", "https://www.twitch.tv/name/...", or "name" -> "name" (lowercase), or null.
+function parseChannel(text) {
+  let s = (text || "").trim();
+  const m = s.match(/twitch\.tv\/(?:popout\/|embed\/)?([A-Za-z0-9_]{3,25})/i);
+  if (m) s = m[1];
+  return /^[A-Za-z0-9_]{3,25}$/.test(s) ? s.toLowerCase() : null;
+}
+
+// Stream input -> { yt: <video id> } or { tw: <channel> }, or null. Links decide by site;
+// bare text is a Twitch channel name, unless it can only be a YouTube ID (has a "-").
+function parseLiveSource(text) {
+  const t = (text || "").trim();
+  if (!t) return null;
+  if (/youtu\.?be/i.test(t)) { const y = parseYouTube(t); return y ? { yt: y.id } : null; }
+  if (/twitch\.tv/i.test(t)) { const c = parseChannel(t); return c ? { tw: c } : null; }
+  const c = parseChannel(t);
+  if (c) return { tw: c };
+  const y = parseYouTube(t);
+  return y ? { yt: y.id } : null;
+}
+
+const MAX_SETUPS = 10;
+let liveSetups = loadSetups();          // [{ id, yt | tw, chat, name }]: yt = YouTube id, tw = Twitch channel
+let liveActive = 0;
+let liveChatHidden = false;
+const liveSlots = new Map();            // setup id -> { video, chat, player }
+let liveCheckTimer = null;
+
+function loadSetups() {
+  try {
+    const a = JSON.parse(storageGet("live:setups") || "[]");
+    const valid = (x) => x && (/^[A-Za-z0-9_-]{11}$/.test(x.yt || "") || /^[a-z0-9_]{3,25}$/.test(x.tw || ""));
+    return Array.isArray(a) ? a.filter(valid).slice(0, MAX_SETUPS) : [];
+  } catch { return []; }
+}
+function saveSetups() { storageSet("live:setups", JSON.stringify(liveSetups)); }
+function setupLabel(st, i) { return st.name || st.tw || st.chat || `Stream ${i + 1}`; }
+function liveOpen() { return $("live").style.display === "flex"; }
+
+// src = parseLiveSource(...). A Twitch stream with no chat given uses its own channel's chat.
+// Returns the setup's index (an identical setup is reused), or -1 when the list is full.
+function addSetup(src, chat, name) {
+  const yt = src.yt || "", tw = src.tw || "";
+  chat = chat || tw;
+  const same = liveSetups.findIndex((x) => (x.yt || "") === yt && (x.tw || "") === tw && x.chat === chat);
+  if (same >= 0) return same;
+  if (liveSetups.length >= MAX_SETUPS) return -1;
+  liveSetups.push({ id: Math.random().toString(36).slice(2, 10), yt, tw, chat: chat || "", name: name || "" });
+  saveSetups();
+  return liveSetups.length - 1;
+}
+
+function liveToast(text) {
+  const el = $("liveToast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(liveToast.timer);
+  liveToast.timer = setTimeout(() => el.classList.remove("show"), 900);
+}
+
+// ---- slots (one YouTube player + one chat iframe per setup) ----
+
+function createSlot(st) {
+  const slot = { video: document.createElement("div"), chat: null, player: null };
+  slot.video.className = "slot off";
+  const holder = document.createElement("div");
+  slot.video.appendChild(holder);
+  $("liveVideo").appendChild(slot.video);
+
+  if (st.chat) {
+    slot.chat = document.createElement("iframe");
+    slot.chat.src = `https://www.twitch.tv/embed/${st.chat}/chat?parent=${location.hostname}&darkpopout`;
+    slot.chat.title = "Twitch chat";
+    slot.chat.className = "off";
+    $("liveChat").appendChild(slot.chat);
+  }
+  liveSlots.set(st.id, slot);
+
+  const ready = (adapter) => {
+    slot.player = adapter;
+    adapter.mute();
+    adapter.playVideo();
+    if (liveSetups[liveActive] && liveSetups[liveActive].id === st.id) applyAudio();
+  };
+
+  if (st.tw) {
+    const tp = new Twitch.Player(holder, {
+      channel: st.tw,
+      parent: [location.hostname],
+      autoplay: true,
+      muted: true,
+      width: "100%",
+      height: "100%",
+    });
+    tp.addEventListener(Twitch.Player.READY, () => { if (liveSlots.has(st.id)) ready(twitchLiveAdapter(tp)); });
+    return;
+  }
+
+  loadYouTubeApi().then(() => {
+    if (!liveSlots.has(st.id)) return;   // removed while the API loaded
+    new YT.Player(holder, {
+      videoId: st.yt,
+      width: "100%",
+      height: "100%",
+      playerVars: { autoplay: 1, mute: 1, playsinline: 1, rel: 0 },
+      events: { onReady: (e) => ready(youTubeLiveAdapter(e.target)) },
+    });
+  });
+}
+
+// One interface for both live players (volume 0-100), so swapping/muting is shared code.
+function youTubeLiveAdapter(yt) {
+  return {
+    mute: () => yt.mute(),
+    unMute: () => yt.unMute(),
+    isMuted: () => yt.isMuted(),
+    getVolume: () => yt.getVolume(),
+    setVolume: (v) => yt.setVolume(v),
+    playVideo: () => yt.playVideo(),
+    playing: () => [YT.PlayerState.PLAYING, YT.PlayerState.BUFFERING].includes(yt.getPlayerState()),
+    destroy: () => yt.destroy(),
+  };
+}
+
+function twitchLiveAdapter(tp) {
+  return {
+    mute: () => tp.setMuted(true),
+    unMute: () => tp.setMuted(false),
+    isMuted: () => tp.getMuted(),
+    getVolume: () => Math.round(tp.getVolume() * 100),
+    setVolume: (v) => tp.setVolume(v / 100),
+    playVideo: () => tp.play(),
+    playing: () => !tp.isPaused(),
+    destroy: () => {},   // removing its element is enough
+  };
+}
+
+function removeSlot(id) {
+  const slot = liveSlots.get(id);
+  if (!slot) return;
+  try { if (slot.player) slot.player.destroy(); } catch { /* already gone */ }
+  slot.video.remove();
+  if (slot.chat) slot.chat.remove();
+  liveSlots.delete(id);
+}
+
+// ---- audio: only the active setup has sound ----
+
+function applyAudio() {
+  liveSetups.forEach((st, i) => {
+    const p = liveSlots.get(st.id) && liveSlots.get(st.id).player;
+    if (!p) return;
+    if (i === liveActive) {
+      p.unMute();
+      if (p.getVolume() === 0) p.setVolume(60);
+      p.playVideo();
+    } else {
+      p.mute();
+    }
+  });
+  checkActiveSound();
+}
+
+// The browser may refuse to unmute (no click inside that video yet: Firefox, iOS). Then it
+// may pause it: go back to muted playback and ask for one click on that video's own volume.
+function checkActiveSound() {
+  clearInterval(liveCheckTimer);
+  const id = liveSetups[liveActive] && liveSetups[liveActive].id;
+  let first = true;
+  const check = () => {
+    const p = liveSlots.get(id) && liveSlots.get(id).player;
+    if (!p || !liveSetups[liveActive] || liveSetups[liveActive].id !== id) return;
+    const ok = !p.isMuted() && p.playing();
+    if (ok) { $("liveNote").classList.add("hidden"); clearInterval(liveCheckTimer); return; }
+    if (first && !p.playing()) { p.mute(); p.playVideo(); }
+    first = false;
+    $("liveNote").textContent = "🔇 Sound blocked — click this video's volume button once";
+    $("liveNote").classList.remove("hidden");
+  };
+  setTimeout(check, 900);
+  liveCheckTimer = setInterval(check, 1500);
+}
+
+function toggleLiveMute() {
+  const st = liveSetups[liveActive];
+  const p = st && liveSlots.get(st.id) && liveSlots.get(st.id).player;
+  if (!p) return;
+  if (p.isMuted()) { p.unMute(); liveToast("Unmuted"); checkActiveSound(); }
+  else { p.mute(); liveToast("Muted"); clearInterval(liveCheckTimer); $("liveNote").classList.add("hidden"); }
+}
+
+// ---- switching ----
+
+function switchTo(i) {
+  if (i < 0 || i >= liveSetups.length) return;
+  liveActive = i;
+  storageSet("live:active", String(i));
+  liveSetups.forEach((st, j) => {
+    const slot = liveSlots.get(st.id);
+    if (!slot) return;
+    slot.video.classList.toggle("off", j !== i);
+    if (slot.chat) slot.chat.classList.toggle("off", j !== i);
+  });
+  const st = liveSetups[i];
+  $("liveChat").style.display = st.chat && !liveChatHidden ? "" : "none";
+  $("chatResizer").style.display = $("liveChat").style.display;
+  $("liveChatToggle").style.display = st.chat ? "" : "none";
+  $("livePopout").style.display = st.chat ? "" : "none";
+  history.replaceState(null, "", `#live=${st.tw ? "twitch:" + st.tw : st.yt}${st.chat ? "&chat=" + st.chat : ""}`);
+  $("liveNote").classList.add("hidden");
+  applyAudio();
+  renderTabs();
+  liveToast(`${i + 1} · ${setupLabel(st, i)}`);
+}
+
+function thumbUrl(st) {
+  const r = Math.floor(Date.now() / 60000);   // changes each minute: fresh preview
+  if (st.tw) return `https://static-cdn.jtvnw.net/previews-ttv/live_user_${st.tw}-320x180.jpg?r=${r}`;
+  // The "_live" thumbnail refreshes while the stream is live; fall back to the normal one.
+  return `https://i.ytimg.com/vi/${st.yt}/mqdefault_live.jpg?r=${r}`;
+}
+
+function renderTabs() {
+  const tabs = $("liveTabs");
+  tabs.replaceChildren();
+  liveSetups.forEach((st, i) => {
+    const b = document.createElement("button");
+    b.className = "tab" + (i === liveActive ? " active" : "");
+    b.title = `${setupLabel(st, i)} (key ${(i + 1) % 10})`;
+    const thumb = document.createElement("span");
+    thumb.className = "thumb";
+    const img = document.createElement("img");
+    img.alt = "";
+    img.src = thumbUrl(st);
+    if (st.yt) img.onerror = () => { img.onerror = null; img.src = `https://i.ytimg.com/vi/${st.yt}/mqdefault.jpg`; };
+    const num = document.createElement("b");
+    num.textContent = String((i + 1) % 10);
+    thumb.append(img, num);
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = setupLabel(st, i);
+    b.append(thumb, label);
+    if (i === liveActive) {
+      const snd = document.createElement("span");
+      snd.className = "snd";
+      snd.textContent = "🔊";
+      b.appendChild(snd);
+    }
+    const x = document.createElement("span");
+    x.className = "x";
+    x.textContent = "✕";
+    x.title = "Remove this setup";
+    x.setAttribute("role", "button");
+    x.onclick = (e) => { e.stopPropagation(); removeSetup(i); };
+    b.appendChild(x);
+    b.onclick = () => switchTo(i);
+    tabs.appendChild(b);
+  });
+  $("liveAdd").style.display = liveSetups.length >= MAX_SETUPS ? "none" : "";
+  const active = tabs.children[liveActive];
+  if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function openLiveView(i) {
+  if (!liveSetups.length) return;
+  $("setup").style.display = "none";
+  $("live").style.display = "flex";
+  for (const st of liveSetups) if (!liveSlots.has(st.id)) createSlot(st);
+  switchTo(Math.max(0, Math.min(i, liveSetups.length - 1)));
+  clearInterval(openLiveView.thumbTimer);
+  openLiveView.thumbTimer = setInterval(renderTabs, 60000);   // keep previews fresh
+}
+
+// ---- add / edit dialog ----
+
+let dlgEditing = null;   // index being edited, or null when adding
+
+function openSetupDialog(index) {
+  dlgEditing = index;
+  const st = index != null ? liveSetups[index] : null;
+  $("dlgTitle").textContent = st ? `Edit setup ${index + 1}` : "Add setup";
+  $("dlgYt").value = st ? (st.tw ? `https://www.twitch.tv/${st.tw}` : `https://www.youtube.com/watch?v=${st.yt}`) : "";
+  $("dlgChat").value = st ? st.chat : "";
+  $("dlgName").value = st ? st.name : "";
+  $("dlgError").textContent = "";
+  $("dlgDelete").style.display = st ? "" : "none";
+  $("setupDialog").showModal();
+  $("dlgYt").focus();
+}
+
+$("setupForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const src = parseLiveSource($("dlgYt").value);
+  const chatText = $("dlgChat").value.trim();
+  const chat = chatText ? parseChannel(chatText) : "";
+  if (!src) { $("dlgError").textContent = "Couldn't read that — paste a YouTube link or a Twitch channel."; return; }
+  if (chat === null) { $("dlgError").textContent = "Couldn't read that Twitch channel name."; return; }
+  const name = $("dlgName").value.trim();
+
+  if (dlgEditing != null) {
+    const st = liveSetups[dlgEditing];
+    const next = { yt: src.yt || "", tw: src.tw || "", chat: chat || src.tw || "" };
+    if ((st.yt || "") !== next.yt || (st.tw || "") !== next.tw || st.chat !== next.chat) {
+      removeSlot(st.id);
+      Object.assign(st, next);
+      createSlot(st);
+    }
+    st.name = name;
+    saveSetups();
+    $("setupDialog").close();
+    switchTo(dlgEditing);
+  } else {
+    const i = addSetup(src, chat, name);
+    if (i < 0) { $("dlgError").textContent = `You can save up to ${MAX_SETUPS} setups.`; return; }
+    if (!liveSlots.has(liveSetups[i].id)) createSlot(liveSetups[i]);
+    $("setupDialog").close();
+    switchTo(i);
+  }
+  renderHomeSetups();
+});
+$("dlgCancel").onclick = () => $("setupDialog").close();
+// Remove setup i from the live view (and the saved list), keeping the right one active.
+function removeSetup(i) {
+  const st = liveSetups[i];
+  if (!st) return;
+  removeSlot(st.id);
+  liveSetups.splice(i, 1);
+  saveSetups();
+  renderHomeSetups();
+  if (!liveSetups.length) { history.replaceState(null, "", location.pathname); location.reload(); return; }
+  if (i < liveActive) liveActive -= 1;   // the active one moved down a slot
+  switchTo(Math.min(liveActive, liveSetups.length - 1));
+  liveToast(`Removed ${setupLabel(st, i)}`);
+}
+
+$("dlgDelete").onclick = () => {
+  const i = dlgEditing;
+  if (i == null) return;
+  $("setupDialog").close();
+  removeSetup(i);
+};
+
+// ---- home card ----
+
+function renderHomeSetups() {
+  const ul = $("homeSetups");
+  ul.replaceChildren();
+  liveSetups.forEach((st, i) => {
+    const li = document.createElement("li");
+    const num = document.createElement("span");
+    num.className = "num";
+    num.textContent = String((i + 1) % 10);
+    const name = document.createElement("span");
+    name.className = "name";
+    const via = st.tw ? `Twitch ${st.tw}` : "YouTube";
+    const label = setupLabel(st, i);
+    const showChat = st.chat && st.chat !== st.tw && st.chat !== label;
+    name.textContent = `${label} · ${via}` + (showChat ? ` · chat ${st.chat}` : "");
+    const open = document.createElement("button");
+    open.textContent = "Open";
+    open.onclick = () => openLiveView(i);
+    const del = document.createElement("button");
+    del.className = "ghost";
+    del.textContent = "✕";
+    del.title = "Remove";
+    del.onclick = () => { liveSetups.splice(i, 1); saveSetups(); renderHomeSetups(); };
+    li.append(num, name, open, del);
+    ul.appendChild(li);
+  });
+  $("liveBtn").textContent = liveSetups.length >= MAX_SETUPS ? "List full (10)" : "Add & open";
+}
+
+function submitLive() {
+  const src = parseLiveSource($("liveYtInput").value);
+  const chatText = $("liveChatInput").value.trim();
+  const chat = chatText ? parseChannel(chatText) : "";
+  if (!src) {
+    $("liveError").textContent = "Couldn't read that — paste a YouTube stream link (watch?v= or /live/) or a Twitch channel.";
+    return;
+  }
+  if (chat === null) { $("liveError").textContent = "Couldn't read that Twitch channel name."; return; }
+  const i = addSetup(src, chat, $("liveNameInput").value.trim());
+  if (i < 0) { $("liveError").textContent = `You can save up to ${MAX_SETUPS} setups — remove one first.`; return; }
+  openLiveView(i);
+}
+
+$("liveBtn").onclick = submitLive;
+for (const id of ["liveYtInput", "liveChatInput", "liveNameInput"]) {
+  $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") submitLive(); });
+}
+renderHomeSetups();
+
+$("liveHome").onclick = () => { history.replaceState(null, "", location.pathname); location.reload(); };
+$("liveAdd").onclick = () => openSetupDialog(null);
+$("liveEdit").onclick = () => openSetupDialog(liveActive);
+$("liveChatToggle").onclick = () => {
+  liveChatHidden = !liveChatHidden;
+  $("liveChatToggle").textContent = liveChatHidden ? "Show chat" : "Hide chat";
+  switchTo(liveActive);
+};
+$("livePopout").onclick = () => {
+  const st = liveSetups[liveActive];
+  if (st && st.chat) window.open(`https://www.twitch.tv/popout/${st.chat}/chat`, "_blank", "popup,width=380,height=720");
+};
+
+// ---- resizable chat (width saved in this browser) ----
+
+const CHAT_DEFAULT = 340;
+function setChatWidth(px, save) {
+  const max = Math.max(240, Math.floor(window.innerWidth * 0.7));
+  const w = Math.round(Math.min(max, Math.max(220, px)));
+  $("liveChat").style.width = w + "px";
+  if (save) storageSet("live:chatWidth", String(w));
+}
+setChatWidth(Number(storageGet("live:chatWidth")) || CHAT_DEFAULT, false);
+
+$("chatResizer").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  const handle = e.currentTarget;
+  handle.setPointerCapture(e.pointerId);
+  $("live").classList.add("dragging");
+  const right = $("liveMain").getBoundingClientRect().right;
+  const move = (ev) => setChatWidth(right - ev.clientX, false);
+  const up = (ev) => {
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", up);
+    handle.removeEventListener("pointercancel", up);
+    $("live").classList.remove("dragging");
+    setChatWidth(right - ev.clientX, true);
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", up);
+  handle.addEventListener("pointercancel", up);
+});
+$("chatResizer").addEventListener("dblclick", () => { setChatWidth(CHAT_DEFAULT, true); liveToast("Chat width reset"); });
+window.addEventListener("resize", () => setChatWidth(parseInt($("liveChat").style.width, 10) || CHAT_DEFAULT, false));
+
+// 1-9 and 0 (= 10) switch setups, M mutes/unmutes the current one.
+document.addEventListener("keydown", (e) => {
+  if (!liveOpen() || $("setupDialog").open) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  if (/^[0-9]$/.test(e.key)) {
+    e.preventDefault();
+    switchTo(e.key === "0" ? 9 : Number(e.key) - 1);
+  } else if (e.key === "m" || e.key === "M") {
+    e.preventDefault();
+    toggleLiveMute();
+  }
+});
+
+// ---------- wiring ----------
+
+function submit() {
+  const text = $("vodInput").value;
+  const yt = parseYouTube(text);
+  const vod = yt || parseVod(text);
+  if (!vod) { $("error").textContent = "Couldn't find a Twitch VOD or YouTube video in that link."; return; }
+  const startText = $("startInput").value;
+  const start = startText.trim() ? parseTime(startText) : vod.start;
+  if (startText.trim() && start == null) { $("error").textContent = "Couldn't read that start time."; return; }
+  load(yt ? "youtube" : "twitch", vod.id, start);
+}
+
+$("loadBtn").onclick = submit;
+for (const id of ["vodInput", "startInput"]) {
+  $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+}
+
+$("shield").onclick = togglePlay;
+$("playBtn").onclick = togglePlay;
+$("muteBtn").onclick = toggleMute;
+$("ccBtn").onclick = () => { toggleCaptions(); refocus(); };
+$("fsBtn").onclick = toggleFullscreen;
+$("backN").onclick = () => jumpMinutes(-1);
+$("fwdN").onclick = () => jumpMinutes(1);
+$("moreBtn").onclick = () => {
+  const open = $("more").classList.toggle("hidden") === false;
+  $("moreBtn").setAttribute("aria-expanded", String(open));
+  $("moreBtn").textContent = open ? "More ▴" : "More ▾";
+  refocus();
+};
+$("clockGo").onclick = goToClock;
+$("clockSync").onclick = syncClock;
+$("nMin").addEventListener("keydown", (e) => { if (e.key === "Enter") jumpMinutes(e.shiftKey ? -1 : 1); });
+$("clockInput").addEventListener("keydown", (e) => { if (e.key === "Enter") goToClock(); });
+$("volume").addEventListener("input", (e) => setVolumePercent(Number(e.target.value)));
+$("volume").addEventListener("change", refocus);
+$("quality").addEventListener("focus", fillQualities);   // refresh list when opened
+$("quality").addEventListener("change", (e) => {
+  if (player && e.target.value) {
+    player.setQuality(e.target.value);
+    toast("Quality: " + e.target.selectedOptions[0].textContent);
+  }
+  refocus();
+});
+// Copy a link that reopens this video at the current position (same page, same format
+// as the alert links, so Go to time keeps working if the VOD was synced).
+$("linkBtn").onclick = async () => {
+  if (!player) return;
+  const key = source === "youtube" ? "yt" : "v";
+  const s = vodStart != null ? `&s=${Math.round(vodStart)}` : "";
+  const url = `${location.origin}${location.pathname}#${key}=${vodId}&t=${Math.floor(player.getCurrentTime())}${s}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Link copied");
+  } catch {
+    window.prompt("Copy this link:", url);   // clipboard blocked: show it to copy by hand
+  }
+  refocus();
+};
+$("twitchBtn").onclick = () => {
+  if (!player) return;
+  player.pause();  // don't keep playing here while it plays in the Twitch tab
+  const t = Math.floor(player.getCurrentTime());
+  const url = source === "youtube"
+    ? `https://www.youtube.com/watch?v=${vodId}&t=${t}s`
+    : `https://www.twitch.tv/videos/${vodId}?t=${toTwitchTime(t)}`;
+  window.open(url, "_blank", "noopener");
+};
+$("newBtn").onclick = () => { history.replaceState(null, "", location.pathname); location.reload(); };
+for (const b of document.querySelectorAll("[data-seek]")) {
+  b.onclick = () => seekBy(Number(b.dataset.seek));
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!player || e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  // Leave browser shortcuts alone (Ctrl+Shift+R reload, Ctrl+F, Cmd+M, ...).
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const step = e.shiftKey ? 30 : 10;
+  const actions = {
+    ArrowRight: () => seekBy(step),
+    ArrowLeft: () => seekBy(-step),
+    ArrowUp: () => setVolumePercent(Number($("volume").value) + 10),
+    ArrowDown: () => setVolumePercent(Number($("volume").value) - 10),
+    "]": () => seekBy(300),
+    "[": () => seekBy(-300),
+    ">": () => seekBy(300), ".": () => seekBy(300),
+    "<": () => seekBy(-300), ",": () => seekBy(-300),
+    " ": togglePlay,
+    m: toggleMute, M: toggleMute,
+    f: toggleFullscreen, F: toggleFullscreen,
+    r: () => { player.seek(startPoint); toast("Back to start point"); },
+    R: () => { player.seek(startPoint); toast("Back to start point"); },
+    i: toggleShield, I: toggleShield,
+    c: toggleCaptions, C: toggleCaptions,
+  };
+  const action = actions[e.key];
+  if (action) { e.preventDefault(); action(); }
+});
+
+// Open straight into the player from a link like #v=1234567890&t=8045[&s=<vod start epoch>]
+// (Twitch) or #yt=<11-char id>&t=120 (YouTube).
+(function fromHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const s = Number(p.get("s"));
+  const t = parseTime(p.get("t") || "");
+  if (p.get("v") && /^\d+$/.test(p.get("v"))) {
+    load("twitch", p.get("v"), t, s > 0 ? s : null);
+  } else if (p.get("yt") && /^[A-Za-z0-9_-]{11}$/.test(p.get("yt"))) {
+    load("youtube", p.get("yt"), t, s > 0 ? s : null);
+  } else if (p.has("live")) {
+    // #live=<yt id> or #live=twitch:<channel> [&chat=<channel>]: open that setup (saving it if new);
+    // bare #live: last one used.
+    let i = Number(storageGet("live:active")) || 0;
+    const v = p.get("live");
+    const src = v.startsWith("twitch:") ? (parseChannel(v.slice(7)) ? { tw: parseChannel(v.slice(7)) } : null)
+      : /^[A-Za-z0-9_-]{11}$/.test(v) ? { yt: v } : null;
+    if (src) {
+      const added = addSetup(src, parseChannel(p.get("chat") || "") || "", "");
+      if (added >= 0) i = added;
+      renderHomeSetups();
+    }
+    openLiveView(i);
+  }
+})();
+</script>
+</body>
+</html>
