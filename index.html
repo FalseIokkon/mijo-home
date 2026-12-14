@@ -45,25 +45,6 @@
     a.card:hover, a.card:focus-visible { border-color: var(--accent); }
     .card h2 { margin: 0 0 4px; font-size: 1.1rem; }
     .card p { margin: 0; color: var(--muted); font-size: 0.9rem; }
-    .mc-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-    code {
-      flex: 1;
-      padding: 6px 10px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 0.9rem;
-    }
-    button {
-      padding: 6px 12px;
-      background: var(--accent);
-      color: #fff;
-      border: 0;
-      border-radius: 8px;
-      font: inherit;
-      font-size: 0.9rem;
-      cursor: pointer;
-    }
     @media (max-width: 540px) {
       main { padding-top: 40px; }
       .grid { grid-template-columns: 1fr; }
@@ -94,24 +75,13 @@
       </a>
       <div class="card">
         <h2>Minecraft</h2>
-        <p>Server address</p>
-        <div class="mc-row">
-          <code id="mc">mc.mijo.fyi</code>
-          <button id="copy" type="button">Copy</button>
-        </div>
+        <p>Contact @falseiokkon</p>
       </div>
+      <a class="card" href="https://discord.gg/DumZhWNSep">
+        <h2>Dota eSport Games</h2>
+        <p>Join the Discord server</p>
+      </a>
     </div>
   </main>
-  <script>
-    document.getElementById("copy").addEventListener("click", async (e) => {
-      try {
-        await navigator.clipboard.writeText(document.getElementById("mc").textContent);
-        e.target.textContent = "Copied";
-      } catch {
-        e.target.textContent = "Failed";
-      }
-      setTimeout(() => (e.target.textContent = "Copy"), 1500);
-    });
-  </script>
 </body>
 </html>
