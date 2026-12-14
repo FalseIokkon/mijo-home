@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mijo</title>
+  <style>
+    :root {
+      --bg: #0e0e10;
+      --fg: #e8e8ea;
+      --muted: #8b8b93;
+      --accent: #9146ff;
+      --panel: #1c1c21;
+      --border: #2a2a31;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 64px 16px;
+    }
+    h1 { margin: 0; font-size: 2.5rem; }
+    .subtitle { margin: 4px 0 32px; color: var(--muted); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      display: block;
+      padding: 20px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: inherit;
+      text-decoration: none;
+    }
+    a.card:hover, a.card:focus-visible { border-color: var(--accent); }
+    .card h2 { margin: 0 0 4px; font-size: 1.1rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .mc-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    code {
+      flex: 1;
+      padding: 6px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    button {
+      padding: 6px 12px;
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      font: inherit;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    @media (max-width: 540px) {
+      main { padding-top: 40px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>mijo</h1>
+    <p class="subtitle">Self-hosted stuff.</p>
+
+    <div class="grid">
+      <a class="card" href="https://twitch.mijo.fyi">
+        <h2>Watch</h2>
+        <p>Spoiler-free VODs and multi-stream live view</p>
+      </a>
+      <a class="card" href="https://overleaf.mijo.fyi">
+        <h2>Overleaf</h2>
+        <p>LaTeX editor</p>
+      </a>
+      <a class="card" href="https://intel.mijo.fyi">
+        <h2>Intel</h2>
+        <p>intel.mijo.fyi</p>
+      </a>
+      <a class="card" href="https://panel.mijo.fyi">
+        <h2>Game panel</h2>
+        <p>Minecraft server management</p>
+      </a>
+      <div class="card">
+        <h2>Minecraft</h2>
+        <p>Server address</p>
+        <div class="mc-row">
+          <code id="mc">mc.mijo.fyi</code>
+          <button id="copy" type="button">Copy</button>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script>
+    document.getElementById("copy").addEventListener("click", async (e) => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById("mc").textContent);
+        e.target.textContent = "Copied";
+      } catch {
+        e.target.textContent = "Failed";
+      }
+      setTimeout(() => (e.target.textContent = "Copy"), 1500);
+    });
+  </script>
+</body>
+</html>
